@@ -12,6 +12,7 @@
   <h1>Mon inventaire audio</h1>
   <button type="button" onclick="connecterDrive()">Se connecter à Drive</button>
   <button type="button" onclick="sauvegarderSurDrive()">Sauvegarder sur Drive</button>
+  <button type="button" onclick="chargerDepuisDrive()">Charger depuis Drive</button>
 
   <form id="formulaire">
     <input type="text" id="marque" placeholder="Marque" required>
@@ -181,29 +182,53 @@
     }
 
     async function sauvegarderSurDrive() {
-  if (!jetonAcces) {
-    alert("Connecte-toi d'abord à Drive");
-    return;
-  }
+      if (!jetonAcces) {
+        alert("Connecte-toi d'abord à Drive");
+        return;
+      }
 
-  const metadonnees = { name: "inventaire.json", mimeType: "application/json" };
-  const corps = new FormData();
-  corps.append("metadata", new Blob([JSON.stringify(metadonnees)], { type: "application/json" }));
-  corps.append("file", new Blob([JSON.stringify(inventaire)], { type: "application/json" }));
+      const metadonnees = { name: "inventaire.json", mimeType: "application/json" };
+      const corps = new FormData();
+      corps.append("metadata", new Blob([JSON.stringify(metadonnees)], { type: "application/json" }));
+      corps.append("file", new Blob([JSON.stringify(inventaire)], { type: "application/json" }));
 
-  const reponse = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + jetonAcces },
-    body: corps
-  });
+      const reponse = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + jetonAcces },
+        body: corps
+      });
 
-  if (reponse.ok) {
-    alert("Inventaire sauvegardé sur Drive");
-  } else {
-    alert("Erreur Drive : " + reponse.status);
-  }
-}
+      if (reponse.ok) {
+        alert("Inventaire sauvegardé sur Drive");
+      } else {
+        alert("Erreur Drive : " + reponse.status);
+      }
+    }
 
+    async function chargerDepuisDrive() {
+      if (!jetonAcces) {
+        alert("Connecte-toi d'abord à Drive");
+        return;
+      }
+
+      const recherche = await fetch(
+        "https://www.googleapis.com/drive/v3/files?q=name%3D'inventaire.json'%20and%20trashed%3Dfalse",
+        { headers: { Authorization: "Bearer " + jetonAcces } }
+      );
+      const liste = await recherche.json();
+      if (!liste.files || liste.files.length === 0) {
+        alert("Aucun inventaire trouvé sur Drive");
+        return;
+      }
+
+      const fichier = await fetch(
+        "https://www.googleapis.com/drive/v3/files/" + liste.files[0].id + "?alt=media",
+        { headers: { Authorization: "Bearer " + jetonAcces } }
+      );
+      inventaire = await fichier.json();
+      sauvegarder();
+      location.reload();
+    }
   </script>
 </body>
 </html>
