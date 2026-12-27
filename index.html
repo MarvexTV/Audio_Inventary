@@ -87,8 +87,6 @@ img {
 <body>
   <h1>Mon inventaire audio</h1>
   <button type="button" onclick="connecterDrive()">Se connecter à Drive</button>
-  <button type="button" onclick="sauvegarderSurDrive()">Sauvegarder sur Drive</button>
-  <button type="button" onclick="chargerDepuisDrive()">Charger depuis Drive</button>
 
   <form id="formulaire">
     <input type="text" id="marque" placeholder="Marque" required>
@@ -116,10 +114,76 @@ img {
     const formulaire = document.getElementById("formulaire");
     const corpsTableau = document.getElementById("corps-tableau");
 
-    let inventaire = JSON.parse(localStorage.getItem("inventaire")) || [];
+    const CLIENT_ID = "826933909314-hllac5f2ue2kpji392ube6l021ig21mh.apps.googleusercontent.com";
+    let jetonAcces = null;
+    let clientToken = null;
+    let inventaire = [];
 
-    function sauvegarder() {
-      localStorage.setItem("inventaire", JSON.stringify(inventaire));
+    function afficherInventaire() {
+      corpsTableau.innerHTML = "";
+      inventaire.forEach(function (appareil) {
+        const ligne = document.createElement("tr");
+
+        const cellule1 = document.createElement("td");
+        cellule1.textContent = appareil.marque;
+        ligne.appendChild(cellule1);
+
+        const cellule2 = document.createElement("td");
+        cellule2.textContent = appareil.modele;
+        ligne.appendChild(cellule2);
+
+        const cellule3 = document.createElement("td");
+        cellule3.textContent = appareil.annee;
+        ligne.appendChild(cellule3);
+
+        const cellulePhoto = document.createElement("td");
+        if (appareil.photo) {
+          const image = document.createElement("img");
+          image.src = appareil.photo;
+          image.width = 80;
+          cellulePhoto.appendChild(image);
+        }
+        ligne.appendChild(cellulePhoto);
+
+        corpsTableau.appendChild(ligne);
+      });
+    }
+
+    async function sauvegarderSurDrive() {
+      const metadonnees = { name: "inventaire.json", mimeType: "application/json" };
+      const corps = new FormData();
+      corps.append("metadata", new Blob([JSON.stringify(metadonnees)], { type: "application/json" }));
+      corps.append("file", new Blob([JSON.stringify(inventaire)], { type: "application/json" }));
+
+      const reponse = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + jetonAcces },
+        body: corps
+      });
+
+      if (!reponse.ok) {
+        alert("Erreur Drive : " + reponse.status);
+      }
+    }
+
+    async function chargerDepuisDrive() {
+      const recherche = await fetch(
+        "https://www.googleapis.com/drive/v3/files?q=name%3D'inventaire.json'%20and%20trashed%3Dfalse",
+        { headers: { Authorization: "Bearer " + jetonAcces } }
+      );
+      const liste = await recherche.json();
+      if (!liste.files || liste.files.length === 0) {
+        inventaire = [];
+        afficherInventaire();
+        return;
+      }
+
+      const fichier = await fetch(
+        "https://www.googleapis.com/drive/v3/files/" + liste.files[0].id + "?alt=media",
+        { headers: { Authorization: "Bearer " + jetonAcces } }
+      );
+      inventaire = await fichier.json();
+      afficherInventaire();
     }
 
     formulaire.addEventListener("submit", function (event) {
@@ -131,36 +195,12 @@ img {
       const fichierPhoto = document.getElementById("photo").files[0];
       const lecteur = new FileReader();
 
-      lecteur.onload = function () {
-        const photoTexte = lecteur.result;
-
-        const ligne = document.createElement("tr");
-
-        const celluleMarque = document.createElement("td");
-        celluleMarque.textContent = marque;
-        ligne.appendChild(celluleMarque);
-
-        const celluleModele = document.createElement("td");
-        celluleModele.textContent = modele;
-        ligne.appendChild(celluleModele);
-
-        const celluleAnnee = document.createElement("td");
-        celluleAnnee.textContent = annee;
-        ligne.appendChild(celluleAnnee);
-
-        const cellulePhoto = document.createElement("td");
-        if (photoTexte) {
-          const image = document.createElement("img");
-          image.src = photoTexte;
-          image.width = 80;
-          cellulePhoto.appendChild(image);
-        }
-        ligne.appendChild(cellulePhoto);
-
-        corpsTableau.appendChild(ligne);
+      lecteur.onload = async function () {
+        const photoTexte = lecteur.result || null;
 
         inventaire.push({ marque: marque, modele: modele, annee: annee, photo: photoTexte });
-        sauvegarder();
+        afficherInventaire();
+        await sauvegarderSurDrive();
 
         formulaire.reset();
       };
@@ -170,33 +210,6 @@ img {
       } else {
         lecteur.onload();
       }
-    });
-
-    inventaire.forEach(function (appareil) {
-      const ligne = document.createElement("tr");
-
-      const cellule1 = document.createElement("td");
-      cellule1.textContent = appareil.marque;
-      ligne.appendChild(cellule1);
-
-      const cellule2 = document.createElement("td");
-      cellule2.textContent = appareil.modele;
-      ligne.appendChild(cellule2);
-
-      const cellule3 = document.createElement("td");
-      cellule3.textContent = appareil.annee;
-      ligne.appendChild(cellule3);
-
-      const cellulePhoto = document.createElement("td");
-      if (appareil.photo) {
-        const image = document.createElement("img");
-        image.src = appareil.photo;
-        image.width = 80;
-        cellulePhoto.appendChild(image);
-      }
-      ligne.appendChild(cellulePhoto);
-
-      corpsTableau.appendChild(ligne);
     });
 
     document.getElementById("identifier").addEventListener("click", async function () {
@@ -234,17 +247,13 @@ img {
       lecteur.readAsDataURL(fichier);
     });
 
-    const CLIENT_ID = "826933909314-hllac5f2ue2kpji392ube6l021ig21mh.apps.googleusercontent.com";
-    let jetonAcces = null;
-    let clientToken = null;
-
     window.addEventListener("load", function () {
       clientToken = google.accounts.oauth2.initTokenClient({
         client_id: CLIENT_ID,
         scope: "https://www.googleapis.com/auth/drive.file",
-        callback: function (reponse) {
+        callback: async function (reponse) {
           jetonAcces = reponse.access_token;
-          alert("Connecté à Google Drive");
+          await chargerDepuisDrive();
         }
       });
     });
@@ -255,55 +264,6 @@ img {
         return;
       }
       clientToken.requestAccessToken();
-    }
-
-    async function sauvegarderSurDrive() {
-      if (!jetonAcces) {
-        alert("Connecte-toi d'abord à Drive");
-        return;
-      }
-
-      const metadonnees = { name: "inventaire.json", mimeType: "application/json" };
-      const corps = new FormData();
-      corps.append("metadata", new Blob([JSON.stringify(metadonnees)], { type: "application/json" }));
-      corps.append("file", new Blob([JSON.stringify(inventaire)], { type: "application/json" }));
-
-      const reponse = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + jetonAcces },
-        body: corps
-      });
-
-      if (reponse.ok) {
-        alert("Inventaire sauvegardé sur Drive");
-      } else {
-        alert("Erreur Drive : " + reponse.status);
-      }
-    }
-
-    async function chargerDepuisDrive() {
-      if (!jetonAcces) {
-        alert("Connecte-toi d'abord à Drive");
-        return;
-      }
-
-      const recherche = await fetch(
-        "https://www.googleapis.com/drive/v3/files?q=name%3D'inventaire.json'%20and%20trashed%3Dfalse",
-        { headers: { Authorization: "Bearer " + jetonAcces } }
-      );
-      const liste = await recherche.json();
-      if (!liste.files || liste.files.length === 0) {
-        alert("Aucun inventaire trouvé sur Drive");
-        return;
-      }
-
-      const fichier = await fetch(
-        "https://www.googleapis.com/drive/v3/files/" + liste.files[0].id + "?alt=media",
-        { headers: { Authorization: "Bearer " + jetonAcces } }
-      );
-      inventaire = await fichier.json();
-      sauvegarder();
-      location.reload();
     }
   </script>
 </body>
