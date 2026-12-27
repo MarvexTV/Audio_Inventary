@@ -5,7 +5,83 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <title>Inventaire audio</title>
   <style>
-    /* à compléter plus tard : mise en forme du tableau */
+    body {
+  font-family: system-ui, sans-serif;
+  background: #121212;
+  color: #eee;
+  max-width: 1000px;
+  margin: 20px auto;
+  padding: 0 16px;
+}
+
+h1 {
+  color: #f5a623;
+  border-bottom: 2px solid #f5a623;
+  padding-bottom: 8px;
+}
+
+button {
+  background: #f5a623;
+  color: #121212;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-weight: bold;
+  cursor: pointer;
+  margin: 4px 0;
+}
+
+button:hover {
+  background: #ffc15c;
+}
+
+form {
+  background: #1e1e1e;
+  padding: 16px;
+  border-radius: 10px;
+  margin: 16px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+input {
+  background: #2a2a2a;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 8px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #1e1e1e;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+th {
+  background: #2a2a2a;
+  color: #f5a623;
+  text-align: left;
+  padding: 10px;
+}
+
+td {
+  padding: 10px;
+  border-top: 1px solid #333;
+}
+
+tr:hover td {
+  background: #252525;
+}
+
+img {
+  border-radius: 6px;
+  object-fit: cover;
+}
   </style>
 </head>
 <body>
