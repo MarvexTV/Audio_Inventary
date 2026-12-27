@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <title>Inventaire audio</title>
+  <style>
+    /* à compléter plus tard : mise en forme du tableau */
+  </style>
+</head>
+<body>
+  <h1>Mon inventaire audio</h1>
+  <button type="button" onclick="connecterDrive()">Se connecter à Drive</button>
+
+  <form id="formulaire">
+    <input type="text" id="marque" placeholder="Marque" required>
+    <input type="text" id="modele" placeholder="Modèle" required>
+    <input type="text" id="annee" placeholder="Année">
+    <input type="file" id="photo" accept="image/*" capture="environment">
+    <button type="button" id="identifier">Identifier</button>
+    <button type="submit">Ajouter</button>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Marque</th>
+        <th>Modèle</th>
+        <th>Année</th>
+        <th>Photo</th>
+      </tr>
+    </thead>
+    <tbody id="corps-tableau">
+    </tbody>
+  </table>
+
+  <script>
+    const formulaire = document.getElementById("formulaire");
+    const corpsTableau = document.getElementById("corps-tableau");
+
+    let inventaire = JSON.parse(localStorage.getItem("inventaire")) || [];
+
+    function sauvegarder() {
+      localStorage.setItem("inventaire", JSON.stringify(inventaire));
+    }
+
+    formulaire.addEventListener("submit", function (event) {
+      event.preventDefault();
+
+      const marque = document.getElementById("marque").value;
+      const modele = document.getElementById("modele").value;
+      const annee = document.getElementById("annee").value;
+      const fichierPhoto = document.getElementById("photo").files[0];
+      const lecteur = new FileReader();
+
+      lecteur.onload = function () {
+        const photoTexte = lecteur.result;
+
+        const ligne = document.createElement("tr");
+
+        const celluleMarque = document.createElement("td");
+        celluleMarque.textContent = marque;
+        ligne.appendChild(celluleMarque);
+
+        const celluleModele = document.createElement("td");
+        celluleModele.textContent = modele;
+        ligne.appendChild(celluleModele);
+
+        const celluleAnnee = document.createElement("td");
+        celluleAnnee.textContent = annee;
+        ligne.appendChild(celluleAnnee);
+
+        const cellulePhoto = document.createElement("td");
+        if (photoTexte) {
+          const image = document.createElement("img");
+          image.src = photoTexte;
+          image.width = 80;
+          cellulePhoto.appendChild(image);
+        }
+        ligne.appendChild(cellulePhoto);
+
+        corpsTableau.appendChild(ligne);
+
+        inventaire.push({ marque: marque, modele: modele, annee: annee, photo: photoTexte });
+        sauvegarder();
+
+        formulaire.reset();
+      };
+
+      if (fichierPhoto) {
+        lecteur.readAsDataURL(fichierPhoto);
+      } else {
+        lecteur.onload();
+      }
+    });
+
+    inventaire.forEach(function (appareil) {
+      const ligne = document.createElement("tr");
+
+      const cellule1 = document.createElement("td");
+      cellule1.textContent = appareil.marque;
+      ligne.appendChild(cellule1);
+
+      const cellule2 = document.createElement("td");
+      cellule2.textContent = appareil.modele;
+      ligne.appendChild(cellule2);
+
+      const cellule3 = document.createElement("td");
+      cellule3.textContent = appareil.annee;
+      ligne.appendChild(cellule3);
+
+      const cellulePhoto = document.createElement("td");
+      if (appareil.photo) {
+        const image = document.createElement("img");
+        image.src = appareil.photo;
+        image.width = 80;
+        cellulePhoto.appendChild(image);
+      }
+      ligne.appendChild(cellulePhoto);
+
+      corpsTableau.appendChild(ligne);
+    });
+
+    document.getElementById("identifier").addEventListener("click", async function () {
+      const fichier = document.getElementById("photo").files[0];
+      if (!fichier) {
+        alert("Choisis d'abord une photo");
+        return;
+      }
+
+      const lecteur = new FileReader();
+      lecteur.onload = async function () {
+        const base64 = lecteur.result.split(",")[1];
+
+        const question = "Identifie cet appareil audio. Donne la marque, le modèle exact et l'année de sortie. Réponds sur une seule ligne, sous la forme : marque | modèle | année. Si l'année est inconnue, écris inconnue.";
+
+        const reponse = await fetch("http://localhost:11434/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "gemma4:12b",
+            prompt: question,
+            images: [base64],
+            stream: false
+          })
+        });
+
+        const donnees = await reponse.json();
+        const texte = donnees.response || "";
+
+        const morceaux = texte.trim().split("|").map(function (m) { return m.trim(); });
+        document.getElementById("marque").value = morceaux[0] || "";
+        document.getElementById("modele").value = morceaux[1] || "";
+        document.getElementById("annee").value = morceaux[2] || "";
+      };
+      lecteur.readAsDataURL(fichier);
+    });
+
+    const CLIENT_ID = "826933909314-hllac5f2ue2kpji392ube6l021ig21mh.apps.googleusercontent.com";
+    let jetonAcces = null;
+    let clientToken = null;
+
+    window.addEventListener("load", function () {
+      clientToken = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: "https://www.googleapis.com/auth/drive.file",
+        callback: function (reponse) {
+          jetonAcces = reponse.access_token;
+          alert("Connecté à Google Drive");
+        }
+      });
+    });
+
+    function connecterDrive() {
+      if (!clientToken) {
+        alert("Google n'est pas encore chargé, attends une seconde et réessaie");
+        return;
+      }
+      clientToken.requestAccessToken();
+    }
+  </script>
+</body>
+</html>
