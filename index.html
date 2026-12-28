@@ -118,6 +118,7 @@ img {
     let jetonAcces = null;
     let clientToken = null;
     let inventaire = [];
+    let idFichierDrive = null;
 
     function afficherInventaire() {
       corpsTableau.innerHTML = "";
@@ -149,11 +150,40 @@ img {
       });
     }
 
+    async function trouverFichierDrive() {
+      const recherche = await fetch(
+        "https://www.googleapis.com/drive/v3/files?q=name%3D'inventaire.json'%20and%20trashed%3Dfalse",
+        { headers: { Authorization: "Bearer " + jetonAcces } }
+      );
+      const liste = await recherche.json();
+      if (liste.files && liste.files.length > 0) {
+        return liste.files[0].id;
+      }
+      return null;
+    }
+
     async function sauvegarderSurDrive() {
+      const contenu = new Blob([JSON.stringify(inventaire)], { type: "application/json" });
+
+      if (idFichierDrive) {
+        const reponse = await fetch(
+          "https://www.googleapis.com/upload/drive/v3/files/" + idFichierDrive + "?uploadType=media",
+          {
+            method: "PATCH",
+            headers: { Authorization: "Bearer " + jetonAcces, "Content-Type": "application/json" },
+            body: contenu
+          }
+        );
+        if (!reponse.ok) {
+          alert("Erreur Drive : " + reponse.status);
+        }
+        return;
+      }
+
       const metadonnees = { name: "inventaire.json", mimeType: "application/json" };
       const corps = new FormData();
       corps.append("metadata", new Blob([JSON.stringify(metadonnees)], { type: "application/json" }));
-      corps.append("file", new Blob([JSON.stringify(inventaire)], { type: "application/json" }));
+      corps.append("file", contenu);
 
       const reponse = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
         method: "POST",
@@ -161,25 +191,24 @@ img {
         body: corps
       });
 
-      if (!reponse.ok) {
+      if (reponse.ok) {
+        const fichierCree = await reponse.json();
+        idFichierDrive = fichierCree.id;
+      } else {
         alert("Erreur Drive : " + reponse.status);
       }
     }
 
     async function chargerDepuisDrive() {
-      const recherche = await fetch(
-        "https://www.googleapis.com/drive/v3/files?q=name%3D'inventaire.json'%20and%20trashed%3Dfalse",
-        { headers: { Authorization: "Bearer " + jetonAcces } }
-      );
-      const liste = await recherche.json();
-      if (!liste.files || liste.files.length === 0) {
+      idFichierDrive = await trouverFichierDrive();
+      if (!idFichierDrive) {
         inventaire = [];
         afficherInventaire();
         return;
       }
 
       const fichier = await fetch(
-        "https://www.googleapis.com/drive/v3/files/" + liste.files[0].id + "?alt=media",
+        "https://www.googleapis.com/drive/v3/files/" + idFichierDrive + "?alt=media",
         { headers: { Authorization: "Bearer " + jetonAcces } }
       );
       inventaire = await fichier.json();
